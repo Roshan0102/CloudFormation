@@ -1,0 +1,3 @@
+sudo apt update
+sudo apt install mysql-client -y
+mysql -h [your-rds-host] -u [your-db-user] -p -P 4446 [your-db-name]

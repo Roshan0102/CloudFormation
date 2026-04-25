@@ -1,0 +1,92 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: This stack is used to create a ALB for the KSG stack.
+
+Parameters:
+  ExportVPCStackName:
+    Default: VPCStack
+    Type: String
+    Description: Enter the VPC Stack Name
+
+Resources:
+  ALBTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      HealthCheckEnabled: true
+      HealthCheckIntervalSeconds: 15
+      HealthCheckPath: /
+      HealthCheckPort: traffic-port
+      HealthCheckProtocol: HTTP
+      HealthCheckTimeoutSeconds: 10
+      HealthyThresholdCount: 5
+      IpAddressType: ipv4
+      Matcher: 
+        HttpCode: 200
+      Name: Task1-Pro-ALBTG
+      Port: 80
+      Protocol: HTTP
+      ProtocolVersion: HTTP1
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-ALBTG
+      TargetType: instance
+      VpcId: 
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-VPC
+
+  ALB:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      IpAddressType: ipv4
+      Name: Task1-Pro-ALB
+      Scheme: internet-facing
+      SecurityGroups: 
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-ALBSecurityGroup
+      Subnets: 
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-PublicSubnet1a
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-PublicSubnet1b
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-ALB
+      Type: application
+
+  ALBListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      DefaultActions: 
+        - Type : forward
+          TargetGroupArn : !Ref ALBTargetGroup
+      LoadBalancerArn: !Ref ALB
+      Port: 80
+      Protocol: HTTP
+
+Outputs:
+  ALBTargetGroupName:
+    Description: Name of the TG
+    Value: !GetAtt ALBTargetGroup.TargetGroupName
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBTargetGroupName
+
+  ALBTargetGroupARN:
+    Description: ARN of the TG
+    Value: !GetAtt ALBTargetGroup.TargetGroupArn
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBTargetGroupARN
+
+  ALBName:
+    Description: Name of the ALB
+    Value: !GetAtt ALB.LoadBalancerName
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBName
+
+  ALBARN:
+    Description: ARN of the ALB
+    Value: !GetAtt ALB.LoadBalancerArn
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBARN
+
+  ALBDNSName:
+    Description: DNS Name of the ALB
+    Value: !GetAtt ALB.DNSName
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBDNSName
+

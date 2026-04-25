@@ -1,0 +1,36 @@
+
+  Publicsubnet1aCIDR:
+    default: 192.168.1.0/27
+    description: Enter the Publicsubnet1a CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27
+
+  Publicsubnet1bCIDR:
+    default: 192.168.1.32/27
+    description: Enter the Publicsubnet1b CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27
+
+  Privatesubnet1aCIDR:
+    default: 192.168.1.64/27
+    description: Enter the Privatesubnet1a CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27
+
+  Privatesubnet1bCIDR:
+    default: 192.168.1.96/27
+    description: Enter the Privatesubnet1b CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27
+
+  IsolatedSubnet1aCIDR:
+    default: 192.168.1.128/27 
+    description: Enter the IsolatedSubnet1a CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27
+
+  IsolatedSubnet1bCIDR:
+    default: 192.168.1.160/27 
+    description: Enter the IsolatedSubnet1b CIDR
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/27$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /27

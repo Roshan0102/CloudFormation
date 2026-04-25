@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: This stack is used to create a EC2 Instance.
+
+Parameters:
+  ExportVPCStackName:
+    Default: VPCStack
+    Type: String
+    Description: Enter the VPC Stack Name
+
+  ExportRDSStackName:
+    Default: RDSStack
+    Type: String
+    Description: Enter the RDS Stack Name
+
+  ExportEFSStackName:
+    Default: EFSStack
+    Type: String
+    Description: Enter the EFS Stack Name
+
+  SSMCWRoleArn:
+    Default: SSMCW
+    Type: String
+    Description: The ARN of the existing IAM role to use.
+
+Resources:
+    TestEC2:
+      Type: AWS::EC2::Instance
+      Properties:
+        InstanceType: t2.micro
+        KeyName: new
+        ImageId: ami-0360c520857e3138f
+        IamInstanceProfile: !Ref SSMCWRoleArn
+        SecurityGroupIds: 
+          - Fn::ImportValue: !Sub ${ExportVPCStackName}-EC2SecurityGroup
+        SubnetId: 
+          Fn::ImportValue: !Sub ${ExportVPCStackName}-PublicSubnet1a
+        Tags: 
+          - Key: Name
+            Value: TestEC2
+        Tenancy: default
+        UserData:
+          Fn::Base64:
+            Fn::Sub:
+              - |
+                #!/bin/bash -xe
+
+                echo "Script started at $(date)" >> /home/ubuntu/script.log
+
+                #RDS
+
+                sudo apt update -y
+                sudo apt install apache2 -y
+                sudo systemctl enable apache2
+                sudo systemctl start apache2
+                sudo apt install php php-mysql libapache2-mod-php php-cli php-curl php-gd php-xml php-mbstring -y
+                
+                cd /var/www/html
+                sudo apt install wget -y
+                sudo wget https://wordpress.org/latest.tar.gz
+                sudo tar -xzf latest.tar.gz 
+                sudo mv wordpress/* .
+                sudo rm -rf wordpress latest.tar.gz
+                
+                sudo cp wp-config-sample.php wp-config.php
+
+                sed -i "s/database_name_here/${DBName}/" wp-config.php
+                sed -i "s/username_here/${DBUser}/" wp-config.php
+                sed -i "s/password_here/${DBPassword}/" wp-config.php
+                sed -i "s/localhost/${MyDatabaseEndpoint}:${RDSPort}/" wp-config.php
+
+                sudo chown -R www-data:www-data /var/www/html 
+                sudo chmod -R 755 /var/www/html
+
+                sudo systemctl restart apache2
+
+                #EFS
+
+                sudo apt install nfs-common -y
+                sudo mkdir -p /mnt/efs
+                sudo mount -t nfs4 -o nfsvers=4.1 ${EfsDnsName} /mnt/efs
+                df -hT >> /home/ubuntu/script.log
+                mkdir -p /mnt/efs/uploads
+                chown -R www-data:www-data /mnt/efs/uploads
+                chmod 755 /mnt/efs/uploads
+
+                ln -s /mnt/efs/uploads /var/www/html/wp-content/uploads
+                chown -R www-data:www-data /var/www/html
+                echo "${EfsDnsName} /mnt/efs nfs4 defaults,_netdev 0 0" >> /etc/fstab
+                systemctl restart apache2
+                echo "Script finished at $(date)" >> /home/ubuntu/script.log
+
+
+              - MyDatabaseEndpoint: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-RDSEndpoint"
+                RDSPort: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-RDSPort"
+                DBName: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DatabaseName"
+                DBUser: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DBUserName"
+                DBPassword: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DBUserNamePassword"
+                EfsDnsName:
+                  Fn::Sub:
+                    - "${ImportedEfsId}.efs.${AWS::Region}.amazonaws.com:/"
+                    - ImportedEfsId:
+                        Fn::ImportValue:
+                          Fn::Sub: "${ExportEFSStackName}-EFSFileSystemid"
+

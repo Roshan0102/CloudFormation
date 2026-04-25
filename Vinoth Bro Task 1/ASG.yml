@@ -1,0 +1,315 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: This stack is used to create a ASG for the stack.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Export Previous Stack"
+        Parameters:
+          - ExportVPCStackName
+          - ExportRDSStackName
+          - ExportEFSStackName
+          - ExportALBStackName
+      - Label:
+          default: "ASG Launch Template Parameters"
+        Parameters:
+          - SSMCWRoleArn
+          - ASGDesiredCapacity
+          - ASGMaxSize
+          - ASGMinSize
+          - LTImageid
+          - LTInstanceType
+          - LTKeyName
+      - Label:
+          default: "ASG Parameters"
+        Parameters:
+          - SNSTopicEmail
+
+
+Parameters:
+  ExportVPCStackName:
+    Default: VPCStack
+    Type: String
+    Description: Enter the VPC Stack Name
+
+  ExportRDSStackName:
+    Default: RDSStack
+    Type: String
+    Description: Enter the RDS Stack Name
+
+  ExportEFSStackName:
+    Default: EFSStack
+    Type: String
+    Description: Enter the EFS Stack Name
+
+  ExportALBStackName:
+    Default: ALBStack
+    Type: String
+    Description: Enter the ALB Stack Name
+
+  SSMCWRoleArn:
+    Default: arn:aws:iam::241533148034:instance-profile/SSMCW
+    Type: String
+    Description: The ARN of the existing IAM role to use.
+
+  ASGDesiredCapacity:
+    Default: 2
+    Type: String
+    Description: The default desired capacity for the ASG
+
+  ASGMaxSize:
+    Default: 5
+    Type: String
+    Description: The Maximum capacity for the ASG
+
+  ASGMinSize:
+    Default: 1
+    Type: String
+    Description: The Minimum capacity for the ASG
+
+  LTImageid:
+    Default: ami-0360c520857e3138f
+    Type: AWS::EC2::Image::Id
+    Description: The ImageId for the instances
+
+  LTInstanceType:
+    Default: t2.micro
+    Type: String
+    Description: The instance type for the ASG instances
+
+  LTKeyName:
+    Default: new
+    Type: String
+    Description: The key name for the instances
+
+  SNSTopicEmail:
+    Default: roshanjustinjr2002@gmail.com
+    Type: String
+    Description: The mail id for the ASG SNS Topic
+
+Resources:
+#ASGLT
+  ASGLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData: 
+        IamInstanceProfile: 
+          Arn: !Ref SSMCWRoleArn
+        ImageId: !Ref LTImageid
+        InstanceType: !Ref LTInstanceType
+        KeyName: !Ref LTKeyName
+        SecurityGroupIds: 
+          - Fn::ImportValue: !Sub ${ExportVPCStackName}-EC2SecurityGroup
+        UserData: 
+          Fn::Base64:
+            Fn::Sub:
+              - |
+                #!/bin/bash -xe
+
+                echo "Script started at $(date)" >> /home/ubuntu/script.log
+
+                #RDS
+
+                sudo apt update -y
+                sudo apt install apache2 -y
+                sudo systemctl enable apache2
+                sudo systemctl start apache2
+                sudo apt install php php-mysql libapache2-mod-php php-cli php-curl php-gd php-xml php-mbstring -y
+                
+                cd /var/www/html
+                rm -rf index.html
+                sudo apt install wget -y
+                sudo wget https://wordpress.org/latest.tar.gz
+                sudo tar -xzf latest.tar.gz 
+                sudo mv wordpress/* .
+                sudo rm -rf wordpress latest.tar.gz
+                
+                sudo cp wp-config-sample.php wp-config.php
+
+                sed -i "s/database_name_here/${DBName}/" wp-config.php
+                sed -i "s/username_here/${DBUser}/" wp-config.php
+                sed -i "s/password_here/${DBPassword}/" wp-config.php
+                sed -i "s/localhost/${MyDatabaseEndpoint}:${RDSPort}/" wp-config.php
+
+                sudo chown -R www-data:www-data /var/www/html 
+                sudo chmod -R 755 /var/www/html
+
+                sudo systemctl restart apache2
+
+                #EFS
+
+                sudo apt install nfs-common -y
+                sudo mkdir -p /mnt/efs
+                sudo mount -t nfs4 -o nfsvers=4.1 ${EfsDnsName} /mnt/efs
+                df -hT >> /home/ubuntu/script.log
+                mkdir -p /mnt/efs/uploads
+                chown -R www-data:www-data /mnt/efs/uploads
+                chmod 755 /mnt/efs/uploads
+
+                ln -s /mnt/efs/uploads /var/www/html/wp-content/uploads
+                chown -R www-data:www-data /var/www/html
+                echo "${EfsDnsName} /mnt/efs nfs4 defaults,_netdev 0 0" >> /etc/fstab
+                systemctl restart apache2
+                echo "Script finished at $(date)" >> /home/ubuntu/script.log
+                
+
+
+              - MyDatabaseEndpoint: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-RDSEndpoint"
+                RDSPort: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-RDSPort"
+                DBName: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DatabaseName"
+                DBUser: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DBUserName"
+                DBPassword: 
+                  Fn::ImportValue:
+                    Fn::Sub: "${ExportRDSStackName}-DBUserNamePassword"
+                EfsDnsName:
+                  Fn::Sub:
+                    - "${ImportedEfsId}.efs.${AWS::Region}.amazonaws.com:/"
+                    - ImportedEfsId:
+                        Fn::ImportValue:
+                          Fn::Sub: "${ExportEFSStackName}-EFSFileSystemid"
+      LaunchTemplateName: Task1-Pro-ASG-LT1
+      VersionDescription: Latest Version
+#ASG
+  ASG:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: Task1-Pro-ASG
+      Cooldown: 301
+      DesiredCapacity: !Ref ASGDesiredCapacity
+      DesiredCapacityType: units
+      HealthCheckGracePeriod: 300
+      HealthCheckType: ELB
+      LaunchTemplate: 
+        LaunchTemplateId: !GetAtt ASGLaunchTemplate.LaunchTemplateId
+        Version: !GetAtt ASGLaunchTemplate.LatestVersionNumber
+      MaxSize: !Ref ASGMaxSize
+      NotificationConfigurations: 
+        - NotificationTypes:
+            - autoscaling:EC2_INSTANCE_LAUNCH
+            - autoscaling:EC2_INSTANCE_TERMINATE
+          TopicARN: !Ref SNSTopic
+      MetricsCollection: 
+        - Granularity : 1Minute
+          Metrics:
+            - GroupInServiceInstances
+            - GroupStandbyInstances
+            - GroupTerminatingInstances
+            - GroupTotalInstances
+      MinSize: !Ref ASGMinSize
+      NewInstancesProtectedFromScaleIn: true
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-ASG-Instances
+          PropagateAtLaunch: true
+      TargetGroupARNs: 
+        - Fn::ImportValue: !Sub ${ExportALBStackName}-ALBTargetGroupARN
+      VPCZoneIdentifier: 
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet1a
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet1b
+
+#SNSTopic
+  SNSTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: 
+        - Endpoint: !Ref SNSTopicEmail
+          Protocol: email
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-Email-SNS-Topic
+      TopicName: Task1-Pro-Email-SNS-Topic
+
+#ASGScalingUp
+  ASGWebServerScalingUpPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AdjustmentType: ChangeInCapacity
+      AutoScalingGroupName: !Ref ASG
+      Cooldown: 60
+      PolicyType: SimpleScaling
+      ScalingAdjustment: 1
+
+#ASGScalingDown
+  ASGWebServerScalingDownPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AdjustmentType: ChangeInCapacity
+      AutoScalingGroupName: !Ref ASG
+      Cooldown: 60
+      PolicyType: SimpleScaling
+      ScalingAdjustment: -1
+
+#CPUHighAlarm
+  CPUHighAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ActionsEnabled: true
+      AlarmActions: 
+        - !Ref ASGWebServerScalingUpPolicy
+      AlarmDescription: CPU Percentage above 40%
+      AlarmName: Task1-Pro-ASG-High-CPU-Alarm
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Namespace: AWS/EC2
+      DatapointsToAlarm: 1
+      EvaluationPeriods: 2
+      MetricName: CPUUtilization
+      Period: 300
+      Statistic: Maximum
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-ASG-High-CPU-Alarm
+      Threshold: 40
+      Unit: Percent
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value: !Ref ASG
+
+#CPULowAlarm
+  CPULowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ActionsEnabled: true
+      AlarmActions: 
+        - !Ref ASGWebServerScalingDownPolicy
+      AlarmDescription: CPU Percentage below 40%
+      AlarmName: Task1-Pro-ASG-Low-CPU-Alarm
+      ComparisonOperator: LessThanThreshold
+      Namespace: AWS/EC2
+      DatapointsToAlarm: 1
+      EvaluationPeriods: 2
+      MetricName: CPUUtilization
+      Period: 300
+      Statistic: Maximum
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-ASG-Low-CPU-Alarm
+      Threshold: 40
+      Unit: Percent
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value: !Ref ASG
+
+Outputs:
+    LaunchTemplateID:
+      Description: LaunchTemplateID
+      Value: !GetAtt ASGLaunchTemplate.LaunchTemplateId
+      Export:
+        Name: !Sub ${AWS::StackName}-LaunchTemplateID
+
+    ASG:
+      Description: ASG
+      Value: !Ref ASG
+      Export:
+        Name: !Sub ${AWS::StackName}-ASG
+      
+

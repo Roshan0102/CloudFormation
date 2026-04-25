@@ -1,0 +1,502 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: >
+  This stack is used to create a KCS VPC Infra.
+
+Parameters:
+  VPCCIDR:
+    Default: 192.168.1.0/24
+    Description: Enter the VPC CIDR
+    Type: String
+    AllowedPattern: '^((10(\.(\d{1,3})){3})|(172\.16(\.(\d{1,3})){2})|(192\.168(\.(\d{1,3})){2}))/24$'
+    ConstraintDescription: The IP Range should start with 10.0 or 172.16 or 192.168 and should end with /24
+
+
+  EnvironmentName:
+    Type: String
+    Default: Production
+    AllowedValues:
+      - Production
+      - Beta
+      - Development
+    Description: The name of the environment to apply to resource tags.
+
+  DBCustomPortNumber:
+    Type: Number
+    Default: 4446
+    Description: Enter the custom port number for the RDS DB.
+    MinValue: 1150
+    MaxValue: 65535
+    ConstraintDescription: Port number must be between 1150 and 65535.
+
+Conditions:
+  IsProduction: !Equals [!Ref EnvironmentName, "Production"]
+
+Resources:
+#VPC
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VPCCIDR
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      InstanceTenancy: default
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-VPC
+        - Key: Environment
+          Value: !Ref EnvironmentName
+#IGW
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: Task1-Pro-IGW
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  AttachIGW:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      InternetGatewayId: !Ref InternetGateway
+      VpcId: !Ref VPC
+
+#Subnets
+
+  PublicSubnet1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [0,!GetAZs '']
+      CidrBlock: !Select [0, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: true
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-PublicSubnet-1a
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  PublicSubnet1b:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [1,!GetAZs '']
+      CidrBlock: !Select [1, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: true
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-PublicSubnet-1b
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+
+  PrivateSubnet1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [0,!GetAZs '']
+      CidrBlock: !Select [2, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: false
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-PrivateSubnet-1a
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  PrivateSubnet1b:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [1,!GetAZs '']
+      CidrBlock: !Select [3, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: false
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-PrivateSubnet-1b
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  IsolatedSubnet1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [0,!GetAZs '']
+      CidrBlock: !Select [4, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: false
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-IsolatedSubnet-1a
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  IsolatedSubnet1b:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: !Select [1,!GetAZs '']
+      CidrBlock: !Select [5, !Cidr [!Ref VPCCIDR, 6, 5]]
+      EnableDns64: false
+      MapPublicIpOnLaunch: false
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-IsolatedSubnet-1b
+        - Key: Environment
+          Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+#Route Tables,Routes and RT Association
+
+  PublicSubnetsRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:  
+        Ref: VPC
+      Tags:
+      - Key: Name
+        Value: Task1-Pro-PublicSubnetsRouteTable
+      - Key: Environment
+        Value: !Ref EnvironmentName
+  
+  PublicSubnetsRouteTableIGWRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+      RouteTableId: !Ref PublicSubnetsRouteTable
+
+  PublicSubnet1aRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PublicSubnet1a
+      RouteTableId:
+        Ref: PublicSubnetsRouteTable
+
+  PublicSubnet1bRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PublicSubnet1b
+      RouteTableId:
+        Ref: PublicSubnetsRouteTable
+
+  PrivateSubnetsRouteTable1a:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:  
+        Ref: VPC
+      Tags:
+      - Key: Name
+        Value: Task1-Pro-PrivateSubnetsRouteTable1a
+      - Key: Environment
+        Value: !Ref EnvironmentName
+
+  PrivateSubnetRouteTable1aNATRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NATGTW1a
+      RouteTableId: !Ref PrivateSubnetsRouteTable1a
+
+  PrivateSubnet1aRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateSubnet1a
+      RouteTableId:
+        Ref: PrivateSubnetsRouteTable1a
+
+  PrivateSubnetsRouteTable1b:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:  
+        Ref: VPC
+      Tags:
+      - Key: Name
+        Value: Task1-Pro-PrivateSubnetsRouteTable1b
+      - Key: Environment
+        Value: !Ref EnvironmentName
+
+  PrivateSubnetRouteTable1bNATRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !If [IsProduction, !Ref NATGTW1b, !Ref NATGTW1a]
+      RouteTableId: !Ref PrivateSubnetsRouteTable1b
+
+
+  PrivateSubnet1bRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: PrivateSubnet1b
+      RouteTableId:
+        Ref: PrivateSubnetsRouteTable1b
+
+  IsolatedSubnetsRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:  
+        Ref: VPC
+      Tags:
+      - Key: Name
+        Value: Task1-Pro-IsolatedSubnetsRouteTable
+      - Key: Environment
+        Value: !Ref EnvironmentName
+
+  IsolatedSubnet1aRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: IsolatedSubnet1a
+      RouteTableId:
+        Ref: IsolatedSubnetsRouteTable
+
+  IsolatedSubnet1bRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Ref: IsolatedSubnet1b
+      RouteTableId:
+        Ref: IsolatedSubnetsRouteTable
+
+#NAT Gateway
+
+  NATGTWEIP1:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachIGW
+    Properties:
+      Domain: vpc
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-NATGTWEIP1
+        - Key: Environment
+          Value: !Ref EnvironmentName
+    
+  NATGTW1a:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NATGTWEIP1.AllocationId
+      ConnectivityType: public
+      SubnetId: !Ref PublicSubnet1a
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-NATGTW1a
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  NATGTWEIP2:
+    Type: AWS::EC2::EIP
+    Condition: IsProduction
+    DependsOn: AttachIGW
+    Properties:
+      Domain: vpc
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-NATGTWEIP2
+        - Key: Environment
+          Value: !Ref EnvironmentName
+    
+  NATGTW1b:
+    Type: AWS::EC2::NatGateway
+    Condition: IsProduction
+    Properties:
+      AllocationId: !GetAtt NATGTWEIP2.AllocationId
+      ConnectivityType: public
+      SubnetId: !Ref PublicSubnet1b
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-NATGTW1a
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+#Security Groups
+
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: This security group is for ALB and it allows HTTP requests
+      GroupName: Task1-Pro-ALB-SG
+      SecurityGroupEgress: 
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      SecurityGroupIngress: 
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags: 
+      - Key: Name
+        Value: Task1-Pro-ALBSecurityGroup
+      - Key: Environment
+        Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  EC2SecurityGroup:
+    DependsOn: ALBSecurityGroup
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: This security group is for EC2 in the ASG and it allows SSH and HTTP
+      GroupName: Task1-Pro-EC2-SG
+      SecurityGroupEgress: 
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      SecurityGroupIngress: 
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref ALBSecurityGroup
+      Tags: 
+      - Key: Name
+        Value: Task1-Pro-EC2SecurityGroup
+      - Key: Environment
+        Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+  DBSecurityGroup:
+    DependsOn: EC2SecurityGroup
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: This security group is for RDS which allows request from EC2 in 4446 port
+      GroupName: Task1-Pro-DB-SG
+      SecurityGroupEgress: 
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      SecurityGroupIngress: 
+        - IpProtocol: tcp
+          FromPort: !Ref DBCustomPortNumber
+          ToPort: !Ref DBCustomPortNumber
+          SourceSecurityGroupId: !Ref EC2SecurityGroup
+      Tags: 
+      - Key: Name
+        Value: Task1-Pro-DBSecurityGroup
+      - Key: Environment
+        Value: !Ref EnvironmentName
+      VpcId: !Ref VPC
+
+
+Outputs:
+  VPC:
+    Description: ID of the VPC
+    Value: !Ref VPC
+    Export:
+      Name: !Sub ${AWS::StackName}-VPC
+
+  InternetGateway:
+    Description: ID of the InternetGateway
+    Value: !Ref InternetGateway
+    Export:
+      Name: !Sub ${AWS::StackName}-InternetGateway
+
+  PublicSubnet1a:
+    Description: ID of the PublicSubnet1a
+    Value: !Ref PublicSubnet1a
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnet1a
+
+  PublicSubnet1b:
+    Description: ID of the PublicSubnet1b
+    Value: !Ref PublicSubnet1b
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnet1b
+
+  PrivateSubnet1a:
+    Description: ID of the PrivateSubnet1a
+    Value: !Ref PrivateSubnet1a
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet1a
+    
+  PrivateSubnet1b:
+    Description: ID of the PrivateSubnet1b
+    Value: !Ref PrivateSubnet1b
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet1b
+    
+  IsolatedSubnet1a:
+    Description: ID of the IsolatedSubnet1a
+    Value: !Ref IsolatedSubnet1a
+    Export:
+      Name: !Sub ${AWS::StackName}-IsolatedSubnet1a
+
+  IsolatedSubnet1b:
+    Description: ID of the IsolatedSubnet1b
+    Value: !Ref IsolatedSubnet1b
+    Export:
+      Name: !Sub ${AWS::StackName}-IsolatedSubnet1b
+
+  NATGTWEIP1:
+    Description: ID of the NATGTWEIP1
+    Value: !Ref NATGTWEIP1
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGTWEIP1
+
+  NATGTWEIP2:
+    Condition: IsProduction
+    Description: ID of the NATGTWEIP2
+    Value: !Ref NATGTWEIP2
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGTWEIP2
+
+  NATGTW1a:
+    Description: ID of the NATGTW1a
+    Value: !Ref NATGTW1a
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGTW1a
+
+  NATGTW1b:
+    Condition: IsProduction
+    Description: ID of the NATGTW1b
+    Value: !Ref NATGTW1b
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGTW1b
+    
+  PublicSubnetsRouteTable:
+    Description: ID of the PublicSubnetsRouteTable
+    Value: !Ref PublicSubnetsRouteTable
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnetsRouteTable
+
+  PrivateSubnetsRouteTable1a:
+    Description: ID of the PrivateSubnetsRouteTable1a
+    Value: !Ref PrivateSubnetsRouteTable1a
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnetsRouteTable1a
+
+  PrivateSubnetsRouteTable1b:
+    Description: ID of the PrivateSubnetsRouteTable1b
+    Value: !Ref PrivateSubnetsRouteTable1b
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnetsRouteTable1b
+    
+  IsolatedSubnetsRouteTable:
+    Description: ID of the IsolatedSubnetsRouteTable
+    Value: !Ref IsolatedSubnetsRouteTable
+    Export:
+      Name: !Sub ${AWS::StackName}-IsolatedSubnetsRouteTable
+
+  ALBSecurityGroup:
+    Description: ID of the ALBSecurityGroup
+    Value: !Ref ALBSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBSecurityGroup
+
+  EC2SecurityGroup:
+    Description: ID of the EC2SecurityGroup
+    Value: !Ref EC2SecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-EC2SecurityGroup
+
+  DBSecurityGroup:
+    Description: ID of the DBSecurityGroup
+    Value: !Ref DBSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-DBSecurityGroup

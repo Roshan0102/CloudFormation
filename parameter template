@@ -1,0 +1,14 @@
+Parameters:
+  AdminApiKey:
+    Type: String
+    Description: The secret API Key for the administrator.
+    Default: DefaultSecretKey123!
+    NoEcho: false
+    MinLength: 16
+    MaxLength: 32
+    AllowedValues:
+      - DefaultSecretKey123!
+      - ProductionSecretKey456@
+      - StagingSecretKey789#
+    AllowedPattern: "^[a-zA-Z0-9!@#]*$"
+    ConstraintDescription: Must be 16-32 characters, contain only letters, numbers, or !@#, and be selected from the allowed list.

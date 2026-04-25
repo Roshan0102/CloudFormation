@@ -1,0 +1,188 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: This template is to create a RDS Database
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Export VPC Stack Name"
+        Parameters:
+          - ExportVPCStackName
+      - Label:
+          default: "Database Parameters"
+        Parameters:
+          - SourceDBInstanceIdentifier
+          - DatabaseName
+          - DBUserName
+          - DBUserNamePassword
+          - DBBackupRetentionPeriod
+          - DBAllocatedStorage
+          - DBInstanceClass
+          - MultiAZ
+
+Parameters:
+    ExportVPCStackName:
+      Default: VPCStack
+      Type: String
+      Description: Enter the VPC Stack Name
+
+    DBInstanceIdentifier:
+      Type: String
+      Description: DBInstance name
+      Default: Task1-Pro-RDS-Instance
+      NoEcho: false
+      MinLength: 1
+      MaxLength: 60
+      AllowedPattern: "^[a-zA-Z]{1}(?:-?[a-zA-Z0-9]){0,62}$"
+      ConstraintDescription: no double -- and should start with letters
+
+    DatabaseName:
+      Type: String
+      Description: Initial Database name
+      Default: Database1
+      NoEcho: false
+      MinLength: 1
+      MaxLength: 64
+      AllowedPattern: "^$|^[a-zA-Z]{1}(?:-?[a-zA-Z0-9]){0,62}$"
+      ConstraintDescription: Must be 1-64 characters, contain only letters, numbers, or !@#, and be selected from the allowed list.
+
+    DBUserName:
+      Type: String
+      Description: MasterUserName
+      Default: DBadmin
+      NoEcho: true
+      MinLength: 1
+      MaxLength: 16
+      AllowedPattern: "^$|^[a-zA-Z]{1}(?:-?[a-zA-Z0-9]){0,62}$"
+      ConstraintDescription: Must be 1-64 characters, contain only letters, numbers, or !@#, and be selected from the allowed list.
+    
+    DBUserNamePassword:
+      Type: String
+      Description: MasterUserPassword
+      Default: DBadmin123
+      NoEcho: true
+      MinLength: 8
+      MaxLength: 64
+      AllowedPattern: "[a-zA-Z0-9]*"
+      ConstraintDescription: Must be 1-16 characters, contain only letters, numbers, or !@#, and be selected from the allowed list.
+
+    DBBackupRetentionPeriod:
+      Type: Number
+      Description: BackupRetentionPeriod
+      Default: 1
+      NoEcho: false
+      MinValue: 1
+      MaxValue: 35
+    
+    DBAllocatedStorage:
+      Type: Number
+      Description: DBAllocated Initial Storage
+      Default: 20
+      NoEcho: false
+      MinValue: 5
+      MaxValue: 1024
+      ConstraintDescription: Must be 1-16 characters, contain only letters, numbers, or !@#, and be selected from the a
+
+    DBInstanceClass:
+      AllowedValues:
+        - db.m5.large
+        - db.m5.xlarge
+      Type: String
+      Description: select any one, DB instance type
+      Default: db.m5.large
+
+    MultiAZ:
+      AllowedValues:
+        - true
+        - false
+      Type: String
+      Description: Select true if you want to launch RDS in multi AZ's 
+      Default: false
+
+    RDSPort:
+      Type: Number
+      Description: RDS Custom port number
+      Default: 4446
+      NoEcho: false
+      MinValue: 1150
+      MaxValue: 65535
+
+Resources:
+
+  DataBaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: taskonedbsubnetgroup
+      DBSubnetGroupDescription: RDS subnet
+      SubnetIds: 
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-IsolatedSubnet1a
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-IsolatedSubnet1b
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-RDS-Subnet-Group
+
+  RDS:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      AllocatedStorage: !Ref DBAllocatedStorage
+      AvailabilityZone: !Select [0, !GetAZs '']
+      BackupRetentionPeriod: !Ref DBBackupRetentionPeriod
+      DBInstanceClass: !Ref DBInstanceClass
+      DBInstanceIdentifier: !Ref DBInstanceIdentifier
+      DBName: !Ref DatabaseName
+      DBSubnetGroupName: !Ref DataBaseSubnetGroup
+      Engine: MySQL
+      Port: !Ref RDSPort
+      EngineVersion: 8.0.42
+      MasterUsername: !Ref DBUserName
+      MasterUserPassword: !Ref DBUserNamePassword
+      MultiAZ: !Ref MultiAZ
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-RDS-Instance
+      VPCSecurityGroups: 
+        - Fn::ImportValue: !Sub ${ExportVPCStackName}-DBSecurityGroup
+
+Outputs:
+  DataBaseSubnetGroup:
+    Description: ID of the DataBaseSubnetGroup
+    Value: !Ref DataBaseSubnetGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-DataBaseSubnetGroup
+
+  RDS:
+    Description: ID of the RDS Instance
+    Value: !Ref RDS
+    Export:
+      Name: !Sub ${AWS::StackName}-RDSInstance
+
+  RDSEndpoint:
+    Description: Endpoint of the RDS Instance
+    Value: !GetAtt RDS.Endpoint.Address
+    Export:
+      Name: !Sub ${AWS::StackName}-RDSEndpoint
+
+  RDSPort:
+    Description: Port of the RDS Instance
+    Value: !GetAtt RDS.Endpoint.Port
+    Export:
+      Name: !Sub ${AWS::StackName}-RDSPort
+
+  DatabaseName:
+    Description: Name of the DB
+    Value: !Ref DatabaseName
+    Export:
+      Name: !Sub ${AWS::StackName}-DatabaseName
+
+  DBUserName:
+    Description: Username of the DB
+    Value: !Ref DBUserName
+    Export:
+      Name: !Sub ${AWS::StackName}-DBUserName
+
+  DBUserNamePassword:
+    Description: Password of the DB
+    Value: !Ref DBUserNamePassword
+    Export:
+      Name: !Sub ${AWS::StackName}-DBUserNamePassword

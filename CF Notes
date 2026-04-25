@@ -1,0 +1,52 @@
+#Template Section
+AWSTemplateFormatVersion: version date
+
+Description:
+  String
+
+Metadata:
+  template metadata
+
+Parameters:
+  set of parameters
+
+Rules:
+  set of rules
+
+Mappings:
+  set of mappings
+
+Conditions:
+  set of conditions
+
+Transform:
+  set of transforms
+
+Resources:
+  set of resources
+
+Outputs:
+  set of outputs
+
+
+
+#Parameter section properties
+Parameters:
+  AdminApiKey:
+    Type: String
+    Description: The secret API Key for the administrator.
+    Default: DefaultSecretKey123!
+    NoEcho: false
+    MinLength: 16
+    MaxLength: 32
+    #MinValue: 16
+    #MaxValue: 32
+    AllowedValues:
+      - DefaultSecretKey123!
+      - ProductionSecretKey456@
+      - StagingSecretKey789#
+    AllowedPattern: "^[a-zA-Z0-9!@#]*$"
+    ConstraintDescription: Must be 16-32 characters, contain only letters, numbers, or !@#, and be selected from the allowed list.
+    
+#To validate the yaml file
+cfn-lint "/home/roshan-axcess/Documents/CloudFormation/Vinoth Bro Task 1/vpc.yaml"

@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: >
+  This is template to create ASG
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: ASGParameters
+        Parameters:
+          - ImageId
+          - InstanceType
+          - KeyName
+          - LaunchTemplateName
+          - Operatoremail
+
+Parameters:
+  ExportVPCStack:
+    Default: VPCStack
+    Description: VPCStack
+    Type: String
+
+  ExportALBStack:
+    Description: ALBStack
+    Default: ALBStack
+    Type: String
+
+  ImageId:
+    Description: The id of the AMI
+    Type: AWS::EC2::Image::Id
+
+  InstanceType:
+    Description: Information about the Instance type
+    Type: String
+    Default: t2.micro
+    AllowedValues:
+      - t2.micro
+      - t2.nano
+
+  KeyName:
+    Description: Enter the key name
+    Type: 'AWS::EC2::KeyPair::KeyName'
+
+  LaunchTemplateName:
+    AllowedPattern: '[a-zA-Z0-9\(\)\.\-/_]+'
+    ConstraintDescription: must be a valid IP CIDR range of the form x.x.x.x/x.
+    Default: Launchtemplate1
+    Description: The IP address range that can be used to access the web server using SSH.
+    MaxLength: '128'
+    MinLength: '3'
+    Type: String
+
+  Operatoremail:
+    Description: Enter the mail to get notification
+    Type: String
+
+Resources:
+
+  ASGLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData: 
+        ImageId: !Ref ImageId
+        InstanceType: !Ref InstanceType
+        KeyName: !Ref KeyName
+        SecurityGroupIds:
+          - Fn::ImportValue: !Sub "${ExportVPCStack}-EC2SecurityGroup"
+      LaunchTemplateName: !Ref LaunchTemplateName
+      VersionDescription: version one
+
+  MySNSTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Endpoint: !Ref Operatoremail
+          Protocol: "email"
+      TopicName: "MySNSTopic"
+    
+  Autoscalinggroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: ASG1
+      DesiredCapacity: 2
+      HealthCheckGracePeriod: 300
+      HealthCheckType: ELB
+      LaunchTemplate: 
+        LaunchTemplateName: !Ref LaunchTemplateName
+        Version: !GetAtt ASGLaunchTemplate.LatestVersionNumber
+      MaxSize: 4
+      MinSize: 1
+      NotificationConfigurations: 
+        - NotificationTypes:
+            - autoscaling:EC2_INSTANCE_LAUNCH
+            - autoscaling:EC2_INSTANCE_TERMINATE
+          TopicARN: !Ref MySNSTopic
+      Tags: 
+        - Key: Name
+          Value: ASG1
+          PropagateAtLaunch: true
+      TargetGroupARNs: 
+        - Fn::ImportValue: !Sub ${ExportALBStack}-ALBTargetGroup
+      VPCZoneIdentifier: 
+        - Fn::ImportValue: !Sub ${ExportVPCStack}-PrivateSubnet1
+        - Fn::ImportValue: !Sub ${ExportVPCStack}-PrivateSubnet2
+
+  WebServerScaleUpPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AdjustmentType: ChangeInCapacity
+      AutoScalingGroupName: !Ref Autoscalinggroup
+      Cooldown: 60
+      ScalingAdjustment: 1
+
+  WebServerScaleDownPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AdjustmentType: ChangeInCapacity
+      AutoScalingGroupName: !Ref Autoscalinggroup
+      Cooldown: 60
+      ScalingAdjustment: -1
+
+  CPUAlarmHigh:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ActionsEnabled: true
+      AlarmActions: 
+        - !Ref WebServerScaleUpPolicy
+      AlarmDescription: If CPU average percentage > 90% for 10 minutes
+      AlarmName: CPUHighAlarm
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      Period: 300
+      Statistic: Average
+      Tags: 
+        - Key: Name
+          Value: HighCPUAlarm
+      Threshold: 90
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value: !Ref Autoscalinggroup
+      ComparisonOperator: LessThanThreshold
+      EvaluationPeriods: 10
+
+  CPUAlarmLow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ActionsEnabled: true
+      AlarmActions: 
+        - !Ref WebServerScaleDownPolicy
+      AlarmDescription: If CPU average percentage < 70% for 10 minutes
+      AlarmName: CPULowAlarm
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      Period: 300
+      Statistic: Average
+      Tags: 
+        - Key: Name
+          Value: HighLowAlarm
+      Threshold: 70
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value: !Ref Autoscalinggroup
+      ComparisonOperator: LessThanThreshold
+      EvaluationPeriods: 10
+
+Outputs:
+  ASGLaunchTemplate:
+    Description: ASGLaunchTemplate
+    Value: !Ref ASGLaunchTemplate
+    Export:
+      Name: !Sub ${AWS::StackName}-ASGLaunchTemplate
+
+  SNSTopic:
+    Description: MySNSTopic
+    Value: !Ref MySNSTopic
+    Export:
+      Name: !Sub ${AWS::StackName}-SNSTopic
+
+  Autoscalinggroup:
+    Description: Autoscalinggroup
+    Value: !Ref Autoscalinggroup
+    Export:
+      Name: !Sub ${AWS::StackName}-Autoscalinggroup
+
+

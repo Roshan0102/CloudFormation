@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: This template is to create a EFS Filesystem
+
+Parameters:
+  ExportVPCStackName:
+    Default: VPCStack
+    Type: String
+    Description: Enter the VPC Stack Name
+
+  EFSLifecyclePoliciesTransitionToIADays:
+    Type: String
+    Description: DBInstance name
+    Default: AFTER_30_DAYS
+    AllowedValues:
+      - AFTER_7_DAYS
+      - AFTER_14_DAYS
+      - AFTER_30_DAYS
+
+Resources:
+  EFSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: This SG is for EFS Filesystem which allows through 2049 port
+      GroupName: Task1-Pro-EFSSecurityGroup
+      SecurityGroupIngress: 
+        - IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          SourceSecurityGroupId: 
+            Fn::ImportValue: !Sub ${ExportVPCStackName}-EC2SecurityGroup
+      Tags: 
+        - Key: Name
+          Value: Task1-Pro-EFS-SG
+      VpcId: 
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-VPC
+
+  EFSFileSystem:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      BackupPolicy: 
+        Status: ENABLED
+      Encrypted: true
+      FileSystemTags: 
+        - Key: Name
+          Value: Task1-Pro-EFSFileSystem
+      LifecyclePolicies: 
+        - TransitionToIA : !Ref EFSLifecyclePoliciesTransitionToIADays
+      PerformanceMode: generalPurpose
+      ThroughputMode: bursting
+    
+  EFSMountTargetA:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref EFSFileSystem
+      SecurityGroups: 
+        - !Ref EFSSecurityGroup
+      SubnetId: 
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet1a
+
+  EFSMountTargetB:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref EFSFileSystem
+      SecurityGroups: 
+        - !Ref EFSSecurityGroup
+      SubnetId: 
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet1b
+
+
+Outputs:
+  EFSSecurityGroup:
+    Description: ID of the EFSSecurityGroup
+    Value: !Ref EFSSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-EFSSecurityGroup
+  
+  EFSFileSystemid:
+    Description: ID of the EFSFileSystem
+    Value: !GetAtt EFSFileSystem.FileSystemId
+    Export:
+      Name: !Sub ${AWS::StackName}-EFSFileSystemid

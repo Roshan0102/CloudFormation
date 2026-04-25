@@ -1,0 +1,140 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: NAT Gateway CF template
+
+Parameters:
+  ExportVPCStackName:
+    Type: String
+    Description: VPC Stack Export
+    
+
+Resources:
+  NATGatewayEIP1:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: 
+        - Key: Name
+          Value: NATGatewayEIP1
+
+
+  NATGatewayEIP2:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: 
+        - Key: Name
+          Value: NATGatewayEIP2
+    
+  NATGateway1:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NATGatewayEIP1.AllocationId
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PublicSubnet1
+      Tags: 
+        - Key: Name
+          Value: NATGateway1
+
+  NATGateway2:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NATGatewayEIP2.AllocationId
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PublicSubnet2
+      Tags: 
+        - Key: Name
+          Value: NATGateway2
+
+  MyPrivateRouteTable1:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-VPC
+      Tags:
+      - Key: Name
+        Value: PrivateRouteTable1
+
+  MyPrivateRouteTable1Route:
+    Type: AWS::EC2::Route
+    Properties:
+       RouteTableId:
+         Ref: MyPrivateRouteTable1
+       DestinationCidrBlock: 0.0.0.0/0
+       NatGatewayId:
+         Ref: NATGateway1
+      
+  MyPrivateSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet1
+      RouteTableId:
+        Ref: MyPrivateRouteTable1
+
+  MyPrivateSubnet3RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet3
+      RouteTableId:
+        Ref: MyPrivateRouteTable1
+
+  MyPrivateRouteTable2:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-VPC
+      Tags:
+      - Key: Name
+        Value: PrivateRouteTable2
+
+  MyPrivateRouteTable2Route:
+    Type: AWS::EC2::Route
+    Properties:
+       RouteTableId:
+         Ref: MyPrivateRouteTable2
+       DestinationCidrBlock: 0.0.0.0/0
+       NatGatewayId:
+         Ref: NATGateway2
+      
+  MyPrivateSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet2
+      RouteTableId:
+        Ref: MyPrivateRouteTable2
+
+  MyPrivateSubnet4RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId:
+        Fn::ImportValue: !Sub ${ExportVPCStackName}-PrivateSubnet4
+      RouteTableId:
+        Ref: MyPrivateRouteTable2
+
+Outputs:
+  NATGTW1:
+    Description: NATGATEWAY1
+    Value: !Ref NATGateway1
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGateway1
+
+  NATGTW2:
+    Description: NATGATEWAY2
+    Value: !Ref NATGateway2
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGateway2
+
+  EIP1:
+    Description: Elastic IP 1
+    Value: !Ref NATGatewayEIP1
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGatewayEIP1
+    
+  EIP2:
+    Description: Elastic IP 2
+    Value: !Ref NATGatewayEIP2
+    Export:
+      Name: !Sub ${AWS::StackName}-NATGatewayEIP2

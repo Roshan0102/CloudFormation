@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'CloudFormation Template to provision an Ubuntu EC2 instance with Grafana installed, utilizing the xavier keypair.'
+
+Parameters:
+  KeyName:
+    Description: Name of an existing EC2 KeyPair to enable SSH access to the instance (Do not include the .pem extension).
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: xavier
+    ConstraintDescription: Must be the name of an existing EC2 KeyPair.
+
+  InstanceType:
+    Description: WebServer EC2 instance type.
+    Type: String
+    Default: t3.micro
+    AllowedValues:
+      - t2.micro
+      - t3.micro
+      - t3.small
+      - t3.medium
+    ConstraintDescription: Must be a valid EC2 instance type.
+
+  SSHLocation:
+    Description: The IP address range that can be used to SSH to the EC2 instances. Default is open to the world (0.0.0.0/0), but it is recommended to restrict this to your IP.
+    Type: String
+    MinLength: '9'
+    MaxLength: '18'
+    Default: 0.0.0.0/0
+    AllowedPattern: "(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})/(\\d{1,2})"
+    ConstraintDescription: Must be a valid IP CIDR range of the form x.x.x.x/x.
+
+  AmiId:
+    Type: String
+    Default: 'ami-0b6c6ebed2801a5cb'
+    Description: The specific AMI ID to use for the EC2 instance.
+
+Resources:
+  # 1. Security Group to allow SSH (22) and Grafana (3000)
+  GrafanaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Enable HTTP access via port 3000 for Grafana and SSH access via port 22
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHLocation
+          Description: "Allow SSH access"
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          CidrIp: 0.0.0.0/0
+          Description: "Allow Grafana Web UI access"
+      Tags:
+        - Key: Name
+          Value: Grafana-Security-Group
+
+  # 2. Launch Template for the Auto Scaling Group
+  GrafanaLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub "${AWS::StackName}-GrafanaLT"
+      LaunchTemplateData:
+        InstanceType: !Ref InstanceType
+        ImageId: !Ref AmiId
+        KeyName: !Ref KeyName
+        IamInstanceProfile:
+          Arn: arn:aws:iam::717279711806:instance-profile/SSMRole
+        SecurityGroupIds:
+          - !Ref GrafanaSecurityGroup
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: Grafana-ASG-Instance
+        # The UserData script runs automatically as root on the first boot
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+
+          # Add Grafana GPG key and repository
+          mkdir -p /etc/apt/keyrings/
+          wget -q -O - https://apt.grafana.com/gpg.key | gpg --dearmor | tee /etc/apt/keyrings/grafana.gpg > /dev/null
+          echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main" | tee -a /etc/apt/sources.list.d/grafana.list
+
+          # Update repositories and install Grafana
+          apt-get update -y
+          apt-get install -y grafana
+
+          # Start and enable the Grafana service to run on boot
+          systemctl daemon-reload
+          systemctl start grafana-server
+          systemctl enable grafana-server
+
+  # 3. Auto Scaling Group
+  GrafanaAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AvailabilityZones: !GetAZs ""
+      MinSize: '0'
+      MaxSize: '5'
+      DesiredCapacity: '0'
+      MetricsCollection:
+        - Granularity: 1Minute
+          Metrics:
+            - GroupTotalInstances
+            - GroupInServiceInstances
+            - GroupDesiredCapacity
+            - GroupPendingInstances
+            - GroupTerminatingInstances
+      LaunchTemplate:
+        LaunchTemplateId: !Ref GrafanaLaunchTemplate
+        Version: !GetAtt GrafanaLaunchTemplate.LatestVersionNumber
+      Tags:
+        - Key: Name
+          Value: Grafana-ASG
+          PropagateAtLaunch: true
+
+Outputs:
+  AutoScalingGroupName:
+    Description: The Name of the newly created Auto Scaling Group
+    Value: !Ref GrafanaAutoScalingGroup
+
+  LaunchTemplateId:
+    Description: The ID of the Launch Template
+    Value: !Ref GrafanaLaunchTemplate

@@ -1,0 +1,327 @@
+AWSTemplateFormatVersion: 2010-09-09
+
+Description: >
+  This is my first template to create 
+  a VPC with 6 subnets
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "VPC CIDR"
+        Parameters:
+          - VpcCIDR
+      - Label:
+          default: "Subnet CIDR"
+        Parameters:
+          - Publicsubnet1CIDR
+          - Publicsubnet2CIDR
+          - Privatesubnet1CIDR
+          - Privatesubnet2CIDR
+          - Privatesubnet3CIDR
+          - Privatesubnet4CIDR
+      - Label:
+          default: "SSH CIDR"
+        Parameters:
+          - SSHLocation
+  
+
+Parameters:
+  VpcCIDR: 
+    Default: 10.0.0.0/16
+    Description: VPC 
+    Type: String
+    
+  Publicsubnet1CIDR: 
+    Default: 10.0.0.0/24
+    Description: public subnet one
+    Type: String
+    
+  Publicsubnet2CIDR: 
+    Default: 10.0.1.0/24
+    Description: public subnet two
+    Type: String
+    
+  Privatesubnet1CIDR: 
+    Default: 10.0.2.0/24
+    Description: private subnet one
+    Type: String
+    
+  Privatesubnet2CIDR: 
+    Default: 10.0.3.0/24
+    Description: private subnet two
+    Type: String
+    
+  Privatesubnet3CIDR: 
+    Default: 10.0.4.0/24
+    Description: private subnet three
+    Type: String
+    
+  Privatesubnet4CIDR: 
+    Default: 10.0.5.0/24
+    Description: private subnet four
+    Type: String
+    
+  SSHLocation:
+    AllowedPattern: '(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/(\d{1,2})'
+    ConstraintDescription: must be a valid IP CIDR range of the form x.x.x.x/x.
+    Default: 0.0.0.0/0
+    Description: The IP address range that can be used to access the web server using SSH.
+    MaxLength: '18'
+    MinLength: '9'
+    Type: String
+
+
+Resources:
+  MyVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 
+        Ref: VpcCIDR
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      InstanceTenancy: default
+      Tags: 
+        - Key: Name
+          Value: CloudFormation Test VPC
+        - Key: Project
+          Value: Test Environment
+
+  MyInternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: CloudFormation Test IGW
+        - Key: Project
+          Value: Test Environment
+          
+  AttachInternetGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref MyVPC
+      InternetGatewayId: !Ref MyInternetGateway
+      
+  MyPublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Publicsubnet1CIDR
+      AvailabilityZone: !Select [ 0, !GetAZs '' ]
+      MapPublicIpOnLaunch: true
+      Tags:
+      - Key: Name
+        Value: publicsubnet1
+        
+  MyPublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Publicsubnet2CIDR
+      AvailabilityZone: !Select [ 1, !GetAZs '' ]
+      MapPublicIpOnLaunch: true
+      Tags:
+      - Key: Name
+        Value: publicsubnet2
+        
+  MyPublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref MyVPC
+      Tags:
+      - Key: Name
+        Value: PublicRoutetable
+  
+  MyPublicRoute:
+    Type: AWS::EC2::Route
+    Properties:
+       RouteTableId: !Ref MyPublicRouteTable
+       DestinationCidrBlock: 0.0.0.0/0
+       GatewayId: !Ref MyInternetGateway
+  
+  MyPublicSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref MyPublicSubnet1
+      RouteTableId: !Ref MyPublicRouteTable
+      
+  MyPublicSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref MyPublicSubnet2
+      RouteTableId: !Ref MyPublicRouteTable
+        
+  MyPrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Privatesubnet1CIDR
+      AvailabilityZone: !Select [ 0, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+      - Key: Name
+        Value: privatesubnet1
+
+  MyPrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Privatesubnet2CIDR
+      AvailabilityZone: !Select [ 1, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+      - Key: Name
+        Value: privatesubnet2
+        
+  MyPrivateSubnet3:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Privatesubnet3CIDR
+      AvailabilityZone: !Select [ 0, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+      - Key: Name
+        Value: privatesubnet3
+
+  MyPrivateSubnet4:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MyVPC
+      CidrBlock: !Ref Privatesubnet4CIDR
+      AvailabilityZone: !Select [ 1, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+      - Key: Name
+        Value: privatesubnet4
+        
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ALB SG
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: ALB SG
+
+  SSHSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SSH SG
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHLocation
+      Tags:
+        - Key: Name
+          Value: SSH SG
+
+  EC2SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: EC2 SG
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref ALBSecurityGroup
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref SSHSecurityGroup
+      Tags:
+        - Key: Name
+          Value: EC2 SG
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: DB SG
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref EC2SecurityGroup
+      Tags:
+        - Key: Name
+          Value: DB SG
+
+Outputs:
+  VPC:
+    Description: VPC ID
+    Value: !Ref MyVPC
+    Export:
+      Name: !Sub ${AWS::StackName}-VPC
+      
+  PublicSubnet1:
+    Description: PublicSubnet1 ID
+    Value: !Ref MyPublicSubnet1
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnet1
+      
+  PublicSubnet2:
+    Description: PublicSubnet2 ID
+    Value: !Ref MyPublicSubnet2
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnet2
+
+  PrivateSubnet1:
+    Description: PrivateSubnet1 ID
+    Value: !Ref MyPrivateSubnet1
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet1
+      
+  PrivateSubnet2:
+    Description: PrivateSubnet2 ID
+    Value: !Ref MyPrivateSubnet2
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet2
+      
+  PrivateSubnet3:
+    Description: PrivateSubnet3 ID
+    Value: !Ref MyPrivateSubnet3
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet3
+      
+  PrivateSubnet4:
+    Description: PrivateSubnet4 ID
+    Value: !Ref MyPrivateSubnet4
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnet4
+    
+  ALBSecurityGroup:
+    Description: ALBSecurityGroup ID
+    Value: !Ref ALBSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-ALBSecurityGroup
+    
+  SSHSecurityGroup:
+    Description: SSHSecurityGroup ID
+    Value: !Ref SSHSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-SSHSecurityGroup
+   
+  EC2SecurityGroup:
+    Description: EC2SecurityGroup ID
+    Value: !Ref EC2SecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-EC2SecurityGroup
+  
+  DBSecurityGroup:
+    Description: DBSecurityGroup ID
+    Value: !Ref DBSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-DBSecurityGroup
+
